@@ -84,18 +84,28 @@ The builds aren't code-signed yet, so the first launch needs one extra click:
 Requires Qt 6.8 or newer with the Qt PDF module (releases are built with
 Qt 6.11) and a C++17 compiler.
 
-### Windows (MSYS2 / UCRT64)
+### Windows (MSVC)
 
-```sh
-pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake \
-          mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base \
-          mingw-w64-ucrt-x86_64-qt6-pdf mingw-w64-ucrt-x86_64-qt6-tools
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+Use MSVC with Qt's official MSVC build. **Don't use MinGW Qt (MSYS2 or
+Qt's own MinGW/LLVM-MinGW builds):** every MinGW build of Qt PDF corrupts
+the heap decoding JPEG 2000 images, so yapr crashes on scanned PDFs such
+as most Internet Archive books. `tests/pdfsmoke` checks a Qt PDF build
+against `tests/jpx-tiny.pdf`.
+
+Needs Visual Studio 2022 or newer (Build Tools are enough), Python and
+7-Zip. aqtinstall can't read Qt 6.11+'s Windows repository, so
+`scripts/fetch-qt-windows.py` downloads Qt directly. From a "x64 Native
+Tools" prompt:
+
+```bat
+pip install cmake ninja
+python scripts\fetch-qt-windows.py 6.11.3 msvc2022_64 C:\Qt
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:\Qt\qt
 cmake --build build
 ```
 
-`build\yapr.exe` needs `C:\msys64\ucrt64\bin` on PATH to find its DLLs;
-the packaged `dist\yapr\yapr.exe` (below) is self-contained.
+`build\yapr.exe` needs `C:\Qt\qt\bin` on PATH to find its DLLs; the
+packaged `dist\yapr\yapr.exe` (below) is self-contained.
 
 ### Linux
 
@@ -147,7 +157,7 @@ cmake --build build
 Each script packages an existing Release build from `build/` into `dist/`:
 
 ```sh
-./scripts/package-windows.ps1   # portable zip, plus setup.exe if Inno Setup 6 is installed
+./scripts/package-windows.ps1 -QtDir C:\Qt\qt   # portable zip, plus setup.exe if Inno Setup 6 is installed
 ./scripts/package-linux.sh      # AppImage (set QMAKE to your Qt's qmake)
 ./scripts/package-macos.sh      # dmg (set MACDEPLOYQT to your Qt's macdeployqt)
 ```

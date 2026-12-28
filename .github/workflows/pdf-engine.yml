@@ -1,0 +1,80 @@
+name: pdf-engine
+
+# Renders tests/*.pdf with several Windows QtPdf builds to find one whose
+# PDFium doesn't crash. MSYS2's GCC-built QtPdf corrupts the heap decoding
+# any JPEG 2000 image (tests/jpx-tiny.pdf), which crashes yapr on scanned
+# PDFs such as Internet Archive books. A red cell = that build is unsafe.
+on:
+  push:
+    paths:
+      - 'tests/**'
+      - '.github/workflows/pdf-engine.yml'
+      - 'scripts/fetch-qt-windows.py'
+  workflow_dispatch:
+
+jobs:
+  msys2:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-pdf
+      - name: Build and run pdfsmoke
+        shell: msys2 {0}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cmake -S tests/pdfsmoke -B smoke -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build smoke
+          ./smoke/pdfsmoke.exe tests/*.pdf
+
+  official:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [6.11.3, 6.12.1]
+        arch: [msvc2022_64, mingw, llvm_mingw]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install cmake and ninja
+        run: pip install cmake ninja
+      - name: Fetch Qt ${{ matrix.qt }} ${{ matrix.arch }} with QtPdf
+        id: qt
+        run: python scripts/fetch-qt-windows.py ${{ matrix.qt }} ${{ matrix.arch }} ${{ runner.temp }}/Qt
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.arch == 'msvc2022_64'
+      - name: Build and run pdfsmoke
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_PREFIX: ${{ steps.qt.outputs.prefix }}
+          COMPILER_BIN: ${{ steps.qt.outputs.compiler_bin }}
+        run: |
+          $cmakeArgs = @("-DCMAKE_PREFIX_PATH=$env:QT_PREFIX")
+          if ($env:COMPILER_BIN) {
+            # Keep the runner's Strawberry/MSYS gcc out of the way.
+            $env:PATH = "$env:COMPILER_BIN;$env:PATH"
+            $cmakeArgs += "-DCMAKE_CXX_COMPILER=$env:COMPILER_BIN/c++.exe"
+          }
+          $env:PATH = "$env:QT_PREFIX/bin;$env:PATH"
+          cmake -S tests/pdfsmoke -B smoke -G Ninja -DCMAKE_BUILD_TYPE=Release @cmakeArgs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pdfs = @((Get-ChildItem tests/*.pdf).FullName)
+          & ./smoke/pdfsmoke.exe $pdfs
+          $code = $LASTEXITCODE
+          Write-Host ("pdfsmoke exit code: {0} (0x{0:X8})" -f $code)
+          exit $code
