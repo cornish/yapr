@@ -1,33 +1,61 @@
 # Builds the Windows release artifacts into dist\:
 #   yapr-<version>-windows-x64-portable.zip  (always)
 #   yapr-<version>-windows-x64-setup.exe     (if Inno Setup's ISCC is found)
-# Requires MSYS2 UCRT64 with gcc, cmake, ninja, qt6-base, qt6-pdf, qt6-tools.
-# Expects an up-to-date Release build in build\ (cmake --build build).
+#
+# Expects an up-to-date MSVC Release build in build\ made against Qt's
+# official MSVC build (scripts/fetch-qt-windows.py). Releases must not use
+# MinGW Qt: every MinGW build of QtPdf (MSYS2's included) corrupts the heap
+# decoding JPEG 2000 images, crashing on scanned PDFs. See
+# .github/workflows/pdf-engine.yml.
+#
+#   .\scripts\package-windows.ps1 -QtDir C:\Qt\qt
 param(
-    [string]$Msys2Root = 'C:\msys64'
+    [Parameter(Mandatory)] [string]$QtDir,
+    [string]$BuildDir
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if (-not $BuildDir) { $BuildDir = Join-Path $repoRoot 'build' }
 
 # Version comes from CMakeLists.txt, the single source of truth.
 $version = (Select-String -Path "$repoRoot\CMakeLists.txt" -Pattern '^\s*VERSION\s+(\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
 
-$bash = Join-Path $Msys2Root 'usr\bin\bash.exe'
-if (-not (Test-Path $bash)) { throw "MSYS2 bash not found at $bash" }
+$exe = Join-Path $BuildDir 'yapr.exe'
+if (-not (Test-Path $exe)) { throw "$exe not found - build first" }
+$windeployqt = Join-Path $QtDir 'bin\windeployqt.exe'
+if (-not (Test-Path $windeployqt)) { throw "windeployqt not found in $QtDir\bin" }
 
-# Assemble dist\yapr (exe + Qt + runtime DLLs). windeployqt prints warnings
-# to stderr; under 'Stop' PowerShell 5.1 treats any native stderr output as
-# fatal, so judge success by exit code only.
-$env:MSYSTEM = 'UCRT64'
-$env:CHERE_INVOKING = '1'
+# Refuse a MinGW build: it would ship the JPEG 2000 crash.
+if (Test-Path (Join-Path $QtDir 'bin\libstdc++-6.dll')) { throw "$QtDir is a MinGW Qt; use the MSVC build" }
+
+$appDir = Join-Path $repoRoot 'dist\yapr'
+if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
+New-Item -ItemType Directory -Path $appDir | Out-Null
+Copy-Item $exe $appDir
+
+# Qt DLLs and plugins. windeployqt writes warnings to stderr, which
+# PowerShell 5.1 treats as fatal under 'Stop', so judge by exit code.
 $ErrorActionPreference = 'Continue'
-& $bash -l -c "'$($PSScriptRoot -replace '\\','/' -replace '^([A-Za-z]):','/$1')/package-windows.sh'" 2>&1 | ForEach-Object { "$_" }
+& $windeployqt --release --no-translations --no-compiler-runtime `
+    --no-system-d3d-compiler --no-opengl-sw (Join-Path $appDir 'yapr.exe') 2>&1 | ForEach-Object { "$_" }
 $ErrorActionPreference = 'Stop'
-if ($LASTEXITCODE -ne 0) { throw "package-windows.sh failed (exit $LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "windeployqt failed (exit $LASTEXITCODE)" }
+
+# MSVC runtime, deployed app-local so users need no VC++ redistributable.
+$redist = $env:VCToolsRedistDir
+if (-not $redist) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    $redist = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object Name -match '^\d' |
+              Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty FullName
+}
+$crt = Get-ChildItem (Join-Path $redist 'x64') -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+if (-not $crt) { throw "MSVC runtime not found under $redist" }
+Copy-Item (Join-Path $crt.FullName '*.dll') $appDir
+Write-Host "app folder ready: $appDir"
 
 $distRoot = Join-Path $repoRoot 'dist'
-$appDir = Join-Path $distRoot 'yapr'
 
 # Portable zip: same files plus a "portable" marker, which makes yapr keep
 # its settings in a data\ folder beside the exe instead of %APPDATA%.

@@ -39,28 +39,36 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        id: msys2
+      # MSVC + Qt's official build, never MinGW: every MinGW QtPdf crashes
+      # decoding JPEG 2000 images (see pdf-engine.yml).
+      - uses: actions/setup-python@v5
         with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-qt6-base
-            mingw-w64-ucrt-x86_64-qt6-pdf
-            mingw-w64-ucrt-x86_64-qt6-tools
+          python-version: '3.12'
+      - name: Install cmake and ninja
+        run: pip install cmake ninja
+      - name: Fetch Qt (official MSVC build)
+        id: qt
+        run: python scripts/fetch-qt-windows.py $env:QT_VERSION msvc2022_64 "${{ runner.temp }}/Qt"
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Build
-        shell: msys2 {0}
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=${{ steps.qt.outputs.prefix }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build
+      - name: PDF engine smoke test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "${{ steps.qt.outputs.prefix }}/bin;$env:PATH"
+          cmake -S tests/pdfsmoke -B smoke -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=${{ steps.qt.outputs.prefix }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./smoke/pdfsmoke.exe @((Get-ChildItem tests/*.pdf).FullName)
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Package (portable zip + installer)
-        shell: pwsh
-        run: ./scripts/package-windows.ps1 -Msys2Root "${{ steps.msys2.outputs.msys2-location }}"
+        run: ./scripts/package-windows.ps1 -QtDir "${{ steps.qt.outputs.prefix }}"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
