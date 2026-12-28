@@ -1,0 +1,89 @@
+name: pdf-engine
+
+# Renders tests/*.pdf with several Windows QtPdf builds to find one whose
+# PDFium doesn't crash. MSYS2's GCC-built QtPdf corrupts the heap decoding
+# any JPEG 2000 image (tests/jpx-tiny.pdf), which crashes yapr on scanned
+# PDFs such as Internet Archive books. A red cell = that build is unsafe.
+on:
+  push:
+    paths:
+      - 'tests/**'
+      - '.github/workflows/pdf-engine.yml'
+  workflow_dispatch:
+
+jobs:
+  msys2:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-pdf
+      - name: Build and run pdfsmoke
+        shell: msys2 {0}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cmake -S tests/pdfsmoke -B smoke -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build smoke
+          ./smoke/pdfsmoke.exe tests/*.pdf
+
+  official:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [6.11.3, 6.12.1]
+        arch: [win64_msvc2022_64, win64_mingw, win64_llvm_mingw]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install aqtinstall and ninja
+        run: pip install aqtinstall ninja
+      - name: Install Qt ${{ matrix.qt }} ${{ matrix.arch }} with qtpdf
+        run: aqt install-qt windows desktop ${{ matrix.qt }} ${{ matrix.arch }} -m qtpdf --outputdir Qt
+      - name: Install MinGW toolchain
+        if: matrix.arch != 'win64_msvc2022_64'
+        shell: pwsh
+        run: |
+          # Pick the newest matching toolchain Qt publishes.
+          $pattern = if ('${{ matrix.arch }}' -eq 'win64_llvm_mingw') { '^tools_llvm_mingw\d+$' } else { '^tools_mingw\d+$' }
+          $tool = aqt list-tool windows desktop | Where-Object { $_ -match $pattern } |
+                  Sort-Object { [int]($_ -replace '\D', '') } | Select-Object -Last 1
+          $variant = aqt list-tool windows desktop $tool | Where-Object { $_ -match 'win64' } | Select-Object -Last 1
+          Write-Host "Toolchain: $tool / $variant"
+          aqt install-tool windows desktop $tool $variant --outputdir Qt
+          $bin = Get-ChildItem Qt/Tools -Directory | ForEach-Object { Join-Path $_.FullName bin } |
+                 Where-Object { Test-Path (Join-Path $_ 'c++.exe') } | Select-Object -First 1
+          Write-Host "Compiler bin: $bin"
+          $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.arch == 'win64_msvc2022_64'
+      - name: Build and run pdfsmoke
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $qtdir = (Get-ChildItem "Qt/${{ matrix.qt }}" -Directory |
+                    Where-Object { Test-Path (Join-Path $_.FullName 'lib/cmake/Qt6Pdf') } |
+                    Select-Object -First 1).FullName
+          Write-Host "Qt prefix: $qtdir"
+          $env:PATH = "$qtdir\bin;$env:PATH"
+          cmake -S tests/pdfsmoke -B smoke -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$qtdir"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build smoke
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $pdfs = (Get-ChildItem tests/*.pdf).FullName
+          & ./smoke/pdfsmoke.exe @pdfs
+          $code = $LASTEXITCODE
+          Write-Host ("pdfsmoke exit code: {0} (0x{0:X8})" -f $code)
+          exit $code
