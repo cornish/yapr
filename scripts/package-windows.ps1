@@ -38,7 +38,7 @@ Copy-Item $exe $appDir
 # PowerShell 5.1 treats as fatal under 'Stop', so judge by exit code.
 $ErrorActionPreference = 'Continue'
 & $windeployqt --release --no-translations --no-compiler-runtime `
-    --no-system-d3d-compiler --no-opengl-sw (Join-Path $appDir 'yapr.exe') 2>&1 | ForEach-Object { "$_" }
+    --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw (Join-Path $appDir 'yapr.exe') 2>&1 | ForEach-Object { "$_" }
 $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -ne 0) { throw "windeployqt failed (exit $LASTEXITCODE)" }
 
