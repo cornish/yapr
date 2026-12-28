@@ -73,8 +73,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build smoke
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $pdfs = (Get-ChildItem tests/*.pdf).FullName
-          & ./smoke/pdfsmoke.exe @pdfs
+          $pdfs = @((Get-ChildItem tests/*.pdf).FullName)
+          & ./smoke/pdfsmoke.exe $pdfs
           $code = $LASTEXITCODE
           Write-Host ("pdfsmoke exit code: {0} (0x{0:X8})" -f $code)
           exit $code
