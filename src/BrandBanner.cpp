@@ -120,7 +120,7 @@ void BrandBanner::paintEvent(QPaintEvent *)
 
     const QFontMetricsF nameMetrics(nameFont);
     const QFontMetricsF tagMetrics(tagFont);
-    const qreal gap = nameMetrics.descent() + 2; // clear of y, p and g
+    const qreal gap = nameMetrics.descent() + 10; // well clear of y, p and g
     const qreal block = nameMetrics.ascent() + gap + tagMetrics.height();
     qreal y = (area.height() - block) / 2.0 + nameMetrics.ascent();
     p.setFont(nameFont);
