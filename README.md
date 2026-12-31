@@ -73,12 +73,14 @@ The builds aren't code-signed yet, so the first launch needs one extra click:
   locks a PDF that another program wants to rewrite.
 - Full screen (F11), go to page (Ctrl+G), tab context menu (copy path, open
   containing folder, close others / to the right)
+- A welcome dialog on first launch picks the theme and whether to check
+  for updates; both can be changed later
 - Updates (☰ → Check for Updates): shows what's new in the latest release.
   The installed Windows version and the Linux AppImage update in one click
   (download, install, reopen with your tabs), after checking the download
   against the release's `SHA256SUMS.txt`; the portable zip and macOS open
-  the download page. The startup check is off until you turn it on in
-  Preferences
+  the download page. The startup check is off until you turn it on, in the
+  welcome dialog on first launch or in Preferences
 
 ## Stack
 

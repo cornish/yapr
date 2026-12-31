@@ -3,6 +3,7 @@
 #include "PdfView.h"
 #include "ThumbnailModel.h"
 #include "Updater.h"
+#include "WelcomeDialog.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -291,8 +292,12 @@ MainWindow::MainWindow(QWidget *parent)
     currentTabChanged(-1);
 
     // Opt-in (Preferences), at most daily, a moment after the window is up.
+    // The first run asks first; the check follows that answer.
     connect(m_updater, &Updater::message, this, [this](const QString &text) { showToast(text); });
-    QTimer::singleShot(3000, m_updater, &Updater::checkIfDue);
+    if (WelcomeDialog::pending())
+        QTimer::singleShot(300, this, &MainWindow::showWelcome);
+    else
+        QTimer::singleShot(3000, m_updater, &Updater::checkIfDue);
 }
 
 // ---------------------------------------------------------------------------
@@ -485,17 +490,13 @@ void MainWindow::createMenu()
         });
         return action;
     };
-    QAction *systemTheme = addThemeAction(tr("&System"), Qt::ColorScheme::Unknown);
-    QAction *lightTheme = addThemeAction(tr("&Light"), Qt::ColorScheme::Light);
-    QAction *darkTheme = addThemeAction(tr("&Dark"), Qt::ColorScheme::Dark);
+    m_systemThemeAction = addThemeAction(tr("&System"), Qt::ColorScheme::Unknown);
+    m_lightThemeAction = addThemeAction(tr("&Light"), Qt::ColorScheme::Light);
+    m_darkThemeAction = addThemeAction(tr("&Dark"), Qt::ColorScheme::Dark);
     const auto savedScheme = Qt::ColorScheme(
         QSettings().value(QStringLiteral("ui/colorScheme"),
                           int(Qt::ColorScheme::Unknown)).toInt());
-    switch (savedScheme) {
-    case Qt::ColorScheme::Light: lightTheme->setChecked(true); break;
-    case Qt::ColorScheme::Dark: darkTheme->setChecked(true); break;
-    default: systemTheme->setChecked(true); break;
-    }
+    themeAction(savedScheme)->setChecked(true);
     QGuiApplication::styleHints()->setColorScheme(savedScheme);
 
     // One-click flip between light and dark (from whatever is showing now,
@@ -504,10 +505,10 @@ void MainWindow::createMenu()
     m_themeToggleAction = themeMenu->addAction(
         glyphIcon(GlyphIconEngine::Contrast), tr("&Toggle Light/Dark"));
     m_themeToggleAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
-    connect(m_themeToggleAction, &QAction::triggered, this, [lightTheme, darkTheme] {
+    connect(m_themeToggleAction, &QAction::triggered, this, [this] {
         const bool dark =
             QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
-        (dark ? lightTheme : darkTheme)->trigger();
+        (dark ? m_lightThemeAction : m_darkThemeAction)->trigger();
     });
     viewMenu->addAction(m_invertAction);
 
@@ -554,6 +555,7 @@ void MainWindow::createTabRow()
     menuButton->setIcon(glyphIcon(GlyphIconEngine::Menu));
     menuButton->setAutoRaise(true);
     menuButton->setToolTip(tr("Menu"));
+    menuButton->setAccessibleName(tr("Menu"));
     connect(menuButton, &QToolButton::clicked, this, [this, menuButton] {
         m_mainMenu->exec(menuButton->mapToGlobal(QPoint(0, menuButton->height())));
     });
@@ -576,6 +578,7 @@ void MainWindow::createTabRow()
     newTabButton->setIcon(themeIcon(QIcon::ThemeIcon::ListAdd));
     newTabButton->setAutoRaise(true);
     newTabButton->setToolTip(tr("Open a file (Ctrl+O)"));
+    newTabButton->setAccessibleName(tr("Open File"));
     connect(newTabButton, &QToolButton::clicked, this, &MainWindow::openFileDialog);
 
     layout->addWidget(menuButton);
@@ -1197,6 +1200,37 @@ void MainWindow::showPreferences()
     Updater::setStartupCheckEnabled(checkUpdates->isChecked());
     for (int i = 0; i < tabCount(); ++i)
         tabAt(i)->setAutoReload(enabled);
+}
+
+QAction *MainWindow::themeAction(Qt::ColorScheme scheme) const
+{
+    switch (scheme) {
+    case Qt::ColorScheme::Light: return m_lightThemeAction;
+    case Qt::ColorScheme::Dark: return m_darkThemeAction;
+    default: return m_systemThemeAction;
+    }
+}
+
+void MainWindow::showWelcome()
+{
+    // Never on top of another question.
+    if (QApplication::activeModalWidget()) {
+        QTimer::singleShot(250, this, &MainWindow::showWelcome);
+        return;
+    }
+    WelcomeDialog::setShown(); // once, however it ends
+
+    WelcomeDialog dialog(this);
+    const Qt::ColorScheme before = dialog.colorScheme();
+    connect(&dialog, &WelcomeDialog::colorSchemeChosen, this,
+            [this](Qt::ColorScheme scheme) { themeAction(scheme)->trigger(); });
+    if (dialog.exec() != QDialog::Accepted) {
+        themeAction(before)->trigger(); // undo the preview
+        return;
+    }
+    themeAction(dialog.colorScheme())->trigger();
+    Updater::setStartupCheckEnabled(dialog.checkForUpdates());
+    QTimer::singleShot(1000, m_updater, &Updater::checkIfDue);
 }
 
 void MainWindow::printDocument()

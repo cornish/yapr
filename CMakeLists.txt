@@ -30,6 +30,8 @@ qt_add_executable(yapr
     src/ThumbnailModel.cpp
     src/Updater.h
     src/Updater.cpp
+    src/WelcomeDialog.h
+    src/WelcomeDialog.cpp
 )
 
 target_compile_definitions(yapr PRIVATE YAPR_VERSION="${PROJECT_VERSION}")
