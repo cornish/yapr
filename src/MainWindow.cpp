@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "BrandBanner.h"
 #include "DocumentTab.h"
 #include "PdfView.h"
 #include "ThumbnailModel.h"
@@ -530,13 +531,7 @@ void MainWindow::createMenu()
         showToast(tr("Remembered reading positions cleared."));
     });
     m_mainMenu->addAction(tr("Check for &Updates..."), m_updater, &Updater::checkNow);
-    m_mainMenu->addAction(tr("A&bout yapr"), this, [this] {
-        QMessageBox::about(this, tr("About yapr"),
-            tr("<b>yapr %1</b><br>yet another pdf reader.<br><br>"
-               "Fast, predictable, no bloat.<br>"
-               "Built with Qt %2. Licensed under the GPL-3.0.")
-                .arg(QApplication::applicationVersion(), QLatin1String(qVersion())));
-    });
+    m_mainMenu->addAction(tr("A&bout yapr"), this, [this] { showAbout(); });
     m_mainMenu->addSeparator();
     m_mainMenu->addAction(m_quitAction);
 
@@ -1209,6 +1204,45 @@ QAction *MainWindow::themeAction(Qt::ColorScheme scheme) const
     case Qt::ColorScheme::Dark: return m_darkThemeAction;
     default: return m_systemThemeAction;
     }
+}
+
+void MainWindow::showAbout()
+{
+    const QString credits = tr("Built with Qt %1 and PDFium (through Qt PDF).");
+    const QString homepage = QStringLiteral("github.com/cornish/yapr");
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("About yapr"));
+    QVBoxLayout *layout = BrandBanner::install(&dialog);
+    dialog.layout()->setSizeConstraint(QLayout::SetFixedSize);
+
+    auto *motto = new QLabel(tr("<b>Fast, predictable, no bloat.</b>"), &dialog);
+    auto *built = new QLabel(credits.arg(QLatin1String(qVersion())), &dialog);
+    built->setWordWrap(true);
+    auto *license = new QLabel(
+        tr("Free software under the GPL-3.0.")
+            + QStringLiteral("<br><a href=\"https://%1\">%1</a>").arg(homepage),
+        &dialog);
+    license->setOpenExternalLinks(true);
+    license->setTextInteractionFlags(Qt::TextBrowserInteraction);
+
+    constexpr int kCheckForUpdates = 2;
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    QPushButton *check = buttons->addButton(tr("Check for &Updates..."),
+                                            QDialogButtonBox::ActionRole);
+    connect(check, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(kCheckForUpdates); });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    layout->addWidget(motto);
+    layout->addWidget(built);
+    layout->addSpacing(6);
+    layout->addWidget(license);
+    layout->addSpacing(12);
+    layout->addWidget(buttons);
+    buttons->button(QDialogButtonBox::Close)->setFocus();
+
+    if (dialog.exec() == kCheckForUpdates)
+        m_updater->checkNow();
 }
 
 void MainWindow::showWelcome()

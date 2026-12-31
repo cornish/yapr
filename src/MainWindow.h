@@ -72,6 +72,7 @@ private:
     void showTabContextMenu(const QPoint &pos);
     void showPreferences();
     void showWelcome();
+    void showAbout();
     QAction *themeAction(Qt::ColorScheme scheme) const;
     void printDocument();
     bool autoReloadEnabled() const;
