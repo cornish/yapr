@@ -14,6 +14,7 @@ class QTabBar;
 class QTimer;
 class QToolBar;
 class QTreeView;
+class Updater;
 class ThumbnailModel;
 
 class MainWindow : public QMainWindow
@@ -95,6 +96,7 @@ private:
     QPdfBookmarkModel *m_bookmarkModel = nullptr;
     QListView *m_thumbnailView = nullptr;
     ThumbnailModel *m_thumbnailModel = nullptr;
+    Updater *m_updater = nullptr;
     QAction *m_sidebarAction = nullptr;
 
     QAction *m_openAction = nullptr;

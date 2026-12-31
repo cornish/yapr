@@ -28,9 +28,18 @@ qt_add_executable(yapr
     src/PdfView.cpp
     src/ThumbnailModel.h
     src/ThumbnailModel.cpp
+    src/Updater.h
+    src/Updater.cpp
 )
 
 target_compile_definitions(yapr PRIVATE YAPR_VERSION="${PROJECT_VERSION}")
+
+# For testing the updater against a local feed (a JSON file shaped like
+# GitHub's releases/latest reply). Empty, the default, means GitHub.
+set(YAPR_UPDATE_FEED_URL "" CACHE STRING "Test-only override of the update feed URL")
+if(YAPR_UPDATE_FEED_URL)
+    target_compile_definitions(yapr PRIVATE UPDATE_FEED_URL="${YAPR_UPDATE_FEED_URL}")
+endif()
 
 # App icon, embedded for the window/taskbar at runtime. The PNGs are
 # generated from assets/yapr-icon.png.

@@ -25,6 +25,9 @@ contract with you:
   window, not a new window.
 - **Instant start, no bloat.** A small native binary that opens before you
   finish letting go of the mouse button.
+- **No network unless you ask.** yapr goes online only to check for
+  updates: when you pick ☰ → Check for Updates, or once a day at startup
+  if you turn that on in Preferences.
 - **Explicit memory, never spooky.** yapr remembers your last page per
   document (just the page — mode and zoom stay at their defaults), and
   ☰ → Forget Reading Positions wipes it all, no questions asked.
@@ -70,6 +73,12 @@ The builds aren't code-signed yet, so the first launch needs one extra click:
   locks a PDF that another program wants to rewrite.
 - Full screen (F11), go to page (Ctrl+G), tab context menu (copy path, open
   containing folder, close others / to the right)
+- Updates (☰ → Check for Updates): shows what's new in the latest release.
+  The installed Windows version and the Linux AppImage update in one click
+  (download, install, reopen with your tabs), after checking the download
+  against the release's `SHA256SUMS.txt`; the portable zip and macOS open
+  the download page. The startup check is off until you turn it on in
+  Preferences
 
 ## Stack
 
@@ -174,7 +183,9 @@ platforms on every push and pull request. To cut a release:
 2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag must
    match the CMake version, or CI fails before building anything.
 3. CI creates a **draft** release with the installer, portable zip,
-   AppImage, and dmg attached. Review the notes, then click **Publish**.
+   AppImage, dmg, and `SHA256SUMS.txt` attached. Review the notes, then
+   click **Publish**. Keep `SHA256SUMS.txt`: the in-app updater won't
+   install a download that isn't listed in it.
 
 ## License
 

@@ -2,6 +2,7 @@
 #include "DocumentTab.h"
 #include "PdfView.h"
 #include "ThumbnailModel.h"
+#include "Updater.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -263,6 +264,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_stack->addWidget(m_emptyPage);
     setCentralWidget(m_stack);
 
+    m_updater = new Updater(this);
+
     createSidebar();
     createActions();
     createMenu();
@@ -286,6 +289,10 @@ MainWindow::MainWindow(QWidget *parent)
     restoreState(settings.value(QStringLiteral("window/state")).toByteArray());
 
     currentTabChanged(-1);
+
+    // Opt-in (Preferences), at most daily, a moment after the window is up.
+    connect(m_updater, &Updater::message, this, [this](const QString &text) { showToast(text); });
+    QTimer::singleShot(3000, m_updater, &Updater::checkIfDue);
 }
 
 // ---------------------------------------------------------------------------
@@ -521,6 +528,7 @@ void MainWindow::createMenu()
         QSettings().remove(QStringLiteral("fileState"));
         showToast(tr("Remembered reading positions cleared."));
     });
+    m_mainMenu->addAction(tr("Check for &Updates..."), m_updater, &Updater::checkNow);
     m_mainMenu->addAction(tr("A&bout yapr"), this, [this] {
         QMessageBox::about(this, tr("About yapr"),
             tr("<b>yapr %1</b><br>yet another pdf reader.<br><br>"
@@ -1166,6 +1174,10 @@ void MainWindow::showPreferences()
         tr("Automatically &reload documents when they change on disk"), &dialog);
     autoReload->setChecked(autoReloadEnabled());
 
+    auto *checkUpdates = new QCheckBox(
+        tr("Check for &updates when yapr starts (asks GitHub at most once a day)"), &dialog);
+    checkUpdates->setChecked(Updater::startupCheckEnabled());
+
     auto *buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1173,6 +1185,7 @@ void MainWindow::showPreferences()
 
     auto *layout = new QVBoxLayout(&dialog);
     layout->addWidget(autoReload);
+    layout->addWidget(checkUpdates);
     layout->addStretch();
     layout->addWidget(buttons);
 
@@ -1181,6 +1194,7 @@ void MainWindow::showPreferences()
 
     const bool enabled = autoReload->isChecked();
     QSettings().setValue(kAutoReloadKey, enabled);
+    Updater::setStartupCheckEnabled(checkUpdates->isChecked());
     for (int i = 0; i < tabCount(); ++i)
         tabAt(i)->setAutoReload(enabled);
 }

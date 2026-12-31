@@ -93,6 +93,9 @@ int main(int argc, char *argv[])
     QLocalServer server;
     QLocalServer::removeServer(kInstanceName); // clear stale socket after a crash
     server.listen(kInstanceName);
+    // Let go of the name first thing on quit, so a restart after an update
+    // becomes the new instance instead of handing its files to this one.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &server, &QLocalServer::close);
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&server, &window] {
         QLocalSocket *client = server.nextPendingConnection();
         QObject::connect(client, &QLocalSocket::readyRead, &window, [client, &window] {
