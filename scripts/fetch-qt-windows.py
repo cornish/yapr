@@ -23,7 +23,9 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = "https://download.qt.io/online/qtsdkrepository/windows_x86"
-MODULES = ("qtbase",)  # plus qtpdf from extensions; enough for yapr
+# qtbase has Widgets, PrintSupport, Network and windeployqt; qtsvg renders
+# the toolbar icons. Plus qtpdf from extensions.
+MODULES = ("qtbase", "qtsvg")
 
 
 def fetch(url):
