@@ -59,7 +59,9 @@ The builds aren't code-signed yet, so the first launch needs one extra click:
 - Ctrl+drag a rectangle to copy that region as a 300 dpi image
 - Printing (Ctrl+P) with page ranges; landscape pages auto-rotate to fit
 - Text search (Ctrl+F) with match count and F3/Shift+F3 navigation
-- Sidebar (F9) with document outline and async-rendered page thumbnails
+- Sidebar with document outline and async-rendered page thumbnails. It
+  slides away to a thin strip at the left edge (« in its tab row, or F9)
+  and back out (click the strip, or F9)
 - Dark mode (toolbar toggle or Ctrl+Shift+D; System/Light/Dark under
   ☰ → View → Theme) and inverted page colors (Ctrl+I) for night reading —
   both persisted
@@ -88,6 +90,9 @@ The builds aren't code-signed yet, so the first launch needs one extra click:
 - [Qt PDF](https://doc.qt.io/qt-6/qtpdf-index.html) (`QPdfView`,
   `QPdfDocument`, `QPdfSearchModel`, `QPdfBookmarkModel`) — PDFium under
   the hood
+- [Font Awesome Free](https://fontawesome.com) 7.3.1 icons (CC BY 4.0, by
+  Fonticons, Inc.; see `assets/fa/LICENSE.txt`), tinted to the theme, so the
+  toolbar looks the same on every platform
 - CMake + Ninja
 
 ## Building
@@ -158,7 +163,7 @@ cmake --build build
 | F3 / Shift+F3 (Enter / Shift+Enter in the box) | Next / previous match |
 | Ctrl+2 / Ctrl+0 / Ctrl+1 | Fit width / fit page / actual size |
 | Ctrl+= / Ctrl+- | Zoom in / out |
-| F9 | Toggle sidebar (outline / thumbnails) |
+| F9 | Show or hide the sidebar (outline / thumbnails) |
 | Ctrl+Shift+D | Toggle light / dark theme |
 | Ctrl+I | Invert page colors |
 | Ctrl+Q | Quit |

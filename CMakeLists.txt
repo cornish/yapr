@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # 6.8: QStyleHints::setColorScheme. Developed and released with 6.11.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Pdf PdfWidgets PrintSupport Network)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Pdf PdfWidgets PrintSupport Network Svg)
 
 qt_standard_project_setup()
 
@@ -32,6 +32,10 @@ qt_add_executable(yapr
     src/Updater.cpp
     src/BrandBanner.h
     src/BrandBanner.cpp
+    src/Icons.h
+    src/Icons.cpp
+    src/SlidePanel.h
+    src/SlidePanel.cpp
     src/WelcomeDialog.h
     src/WelcomeDialog.cpp
 )
@@ -58,6 +62,15 @@ qt_add_resources(yapr "icons"
         assets/icons/yapr-64.png
         assets/icons/yapr-128.png
         assets/icons/yapr-256.png
+)
+
+# Toolbar and panel icons: Font Awesome Free 7.3.1 SVGs (CC BY 4.0, see
+# assets/fa/LICENSE.txt), as in openscope and wsi-viewer.
+file(GLOB FA_ICON_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" assets/fa/*.svg)
+qt_add_resources(yapr "fa"
+    PREFIX "/fa"
+    BASE assets/fa
+    FILES ${FA_ICON_FILES}
 )
 
 if(WIN32)
@@ -97,6 +110,7 @@ target_link_libraries(yapr PRIVATE
     Qt6::PdfWidgets
     Qt6::PrintSupport
     Qt6::Network
+    Qt6::Svg
 )
 
 set_target_properties(yapr PROPERTIES

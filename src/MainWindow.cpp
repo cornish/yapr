@@ -1,7 +1,9 @@
 #include "MainWindow.h"
 #include "BrandBanner.h"
 #include "DocumentTab.h"
+#include "Icons.h"
 #include "PdfView.h"
+#include "SlidePanel.h"
 #include "ThumbnailModel.h"
 #include "Updater.h"
 #include "WelcomeDialog.h"
@@ -16,14 +18,12 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
-#include <QIconEngine>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
@@ -33,7 +33,6 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPdfBookmarkModel>
 #include <QPdfDocument>
 #include <QPdfDocumentRenderOptions>
@@ -45,9 +44,9 @@
 #include <QProgressDialog>
 #include <QSettings>
 #include <QShortcut>
+#include <QSplitter>
 #include <QSpinBox>
 #include <QStackedWidget>
-#include <QStyle>
 #include <QStyleHints>
 #include <QTabBar>
 #include <QTabWidget>
@@ -55,6 +54,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 namespace {
@@ -87,134 +87,6 @@ void addMenuActionsTo(QWidget *target, const QList<QAction *> &actions)
             addMenuActionsTo(target, action->menu()->actions());
         else if (!action->isSeparator())
             target->addAction(action);
-    }
-}
-
-// Simple line-art icons for the few glyphs the platform theme lacks (and
-// fallbacks where a platform has no icon theme at all). Painted on demand
-// in the current palette's text color, so they follow light/dark theme
-// switches like the theme icons do.
-class GlyphIconEngine : public QIconEngine
-{
-public:
-    enum Glyph { FitWidth, FitPage, Menu, Contrast, ZoomIn, ZoomOut, Search, Plus, Print };
-    explicit GlyphIconEngine(Glyph glyph) : m_glyph(glyph) {}
-
-    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
-    {
-        const QPalette::ColorGroup group =
-            (mode == QIcon::Disabled) ? QPalette::Disabled : QPalette::Normal;
-        const QColor color = QApplication::palette().color(group, QPalette::WindowText);
-        const qreal u = rect.width() / 16.0; // design on a 16x16 grid
-
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->translate(rect.topLeft());
-        painter->scale(u, u);
-        QPen pen(color, 1.2);
-        pen.setCapStyle(Qt::RoundCap);
-        pen.setJoinStyle(Qt::RoundJoin);
-        painter->setPen(pen);
-        painter->setBrush(Qt::NoBrush);
-
-        switch (m_glyph) {
-        case FitWidth:
-            painter->drawLine(QPointF(1.5, 3), QPointF(1.5, 13));
-            painter->drawLine(QPointF(14.5, 3), QPointF(14.5, 13));
-            painter->drawLine(QPointF(4, 8), QPointF(12, 8));
-            painter->drawPolyline(QPolygonF({{6, 6}, {4, 8}, {6, 10}}));
-            painter->drawPolyline(QPolygonF({{10, 6}, {12, 8}, {10, 10}}));
-            break;
-        case FitPage:
-            painter->drawRoundedRect(QRectF(3.5, 1.5, 9, 13), 1, 1);
-            painter->drawLine(QPointF(8, 4.5), QPointF(8, 11.5));
-            painter->drawPolyline(QPolygonF({{6.5, 6}, {8, 4.5}, {9.5, 6}}));
-            painter->drawPolyline(QPolygonF({{6.5, 10}, {8, 11.5}, {9.5, 10}}));
-            break;
-        case Menu:
-            painter->drawLine(QPointF(2.5, 4), QPointF(13.5, 4));
-            painter->drawLine(QPointF(2.5, 8), QPointF(13.5, 8));
-            painter->drawLine(QPointF(2.5, 12), QPointF(13.5, 12));
-            break;
-        case Contrast: {
-            // Half-filled circle: the usual light/dark symbol, neutral to
-            // whichever mode is current.
-            const QRectF circle(2, 2, 12, 12);
-            painter->drawEllipse(circle);
-            QPainterPath half;
-            half.moveTo(8, 2);
-            half.arcTo(circle, 90, -180);
-            half.closeSubpath();
-            painter->setBrush(color);
-            painter->drawPath(half);
-            break;
-        }
-        case ZoomIn:
-        case ZoomOut:
-        case Search:
-            painter->drawEllipse(QRectF(2, 2, 9, 9));
-            painter->drawLine(QPointF(10, 10), QPointF(14, 14));
-            if (m_glyph != Search)
-                painter->drawLine(QPointF(4.5, 6.5), QPointF(8.5, 6.5));
-            if (m_glyph == ZoomIn)
-                painter->drawLine(QPointF(6.5, 4.5), QPointF(6.5, 8.5));
-            break;
-        case Plus:
-            painter->drawLine(QPointF(8, 3), QPointF(8, 13));
-            painter->drawLine(QPointF(3, 8), QPointF(13, 8));
-            break;
-        case Print:
-            painter->drawRect(QRectF(4.5, 1.5, 7, 4));
-            painter->drawRoundedRect(QRectF(1.5, 5.5, 13, 6), 1, 1);
-            painter->drawRect(QRectF(4.5, 9.5, 7, 5));
-            break;
-        }
-        painter->restore();
-    }
-
-    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
-    {
-        QPixmap pm(size);
-        pm.fill(Qt::transparent);
-        QPainter painter(&pm);
-        paint(&painter, QRect(QPoint(0, 0), size), mode, state);
-        return pm;
-    }
-
-    QIconEngine *clone() const override { return new GlyphIconEngine(m_glyph); }
-
-private:
-    Glyph m_glyph;
-};
-
-QIcon glyphIcon(GlyphIconEngine::Glyph glyph)
-{
-    return QIcon(new GlyphIconEngine(glyph));
-}
-
-// Platform theme icon (Fluent on Windows, the desktop's icon theme on
-// Linux), falling back to Qt's built-in style icons or our glyphs where
-// the platform has none — so no toolbar button is ever blank.
-QIcon themeIcon(QIcon::ThemeIcon icon)
-{
-    if (QIcon::hasThemeIcon(icon))
-        return QIcon::fromTheme(icon);
-
-    QStyle *style = QApplication::style();
-    switch (icon) {
-    case QIcon::ThemeIcon::FolderOpen: return style->standardIcon(QStyle::SP_DialogOpenButton);
-    case QIcon::ThemeIcon::GoPrevious: return style->standardIcon(QStyle::SP_ArrowBack);
-    case QIcon::ThemeIcon::GoNext: return style->standardIcon(QStyle::SP_ArrowForward);
-    case QIcon::ThemeIcon::GoUp: return style->standardIcon(QStyle::SP_ArrowUp);
-    case QIcon::ThemeIcon::GoDown: return style->standardIcon(QStyle::SP_ArrowDown);
-    case QIcon::ThemeIcon::ViewRefresh: return style->standardIcon(QStyle::SP_BrowserReload);
-    case QIcon::ThemeIcon::ViewFullscreen: return style->standardIcon(QStyle::SP_TitleBarMaxButton);
-    case QIcon::ThemeIcon::ZoomIn: return glyphIcon(GlyphIconEngine::ZoomIn);
-    case QIcon::ThemeIcon::ZoomOut: return glyphIcon(GlyphIconEngine::ZoomOut);
-    case QIcon::ThemeIcon::EditFind: return glyphIcon(GlyphIconEngine::Search);
-    case QIcon::ThemeIcon::ListAdd: return glyphIcon(GlyphIconEngine::Plus);
-    case QIcon::ThemeIcon::DocumentPrint: return glyphIcon(GlyphIconEngine::Print);
-    default: return QIcon();
     }
 }
 
@@ -264,7 +136,6 @@ MainWindow::MainWindow(QWidget *parent)
         layout->addStretch(1);
     }
     m_stack->addWidget(m_emptyPage);
-    setCentralWidget(m_stack);
 
     m_updater = new Updater(this);
 
@@ -289,6 +160,13 @@ MainWindow::MainWindow(QWidget *parent)
     QSettings settings;
     restoreGeometry(settings.value(QStringLiteral("window/geometry")).toByteArray());
     restoreState(settings.value(QStringLiteral("window/state")).toByteArray());
+    // The sidebar comes back as it was: open, or collapsed to its strip.
+    m_sidebarWidth = settings.value(QStringLiteral("window/sidebarWidth"), m_sidebarWidth).toInt();
+    if (settings.value(QStringLiteral("window/sidebarOpen"), false).toBool()) {
+        const QSignalBlocker blocker(m_sidebarAction);
+        m_sidebarAction->setChecked(true);
+        setSidebarOpen(true, false);
+    }
 
     currentTabChanged(-1);
 
@@ -338,16 +216,113 @@ void MainWindow::createSidebar()
     sidebarTabs->addTab(m_outlineView, tr("Outline"));
     sidebarTabs->addTab(m_thumbnailView, tr("Pages"));
 
-    auto *sidebarDock = new QDockWidget(tr("Sidebar"), this);
-    sidebarDock->setObjectName(QStringLiteral("sidebarDock"));
-    sidebarDock->setWidget(sidebarTabs);
-    sidebarDock->setMinimumWidth(ThumbnailModel::kThumbWidth + 60);
-    addDockWidget(Qt::LeftDockWidgetArea, sidebarDock);
-    sidebarDock->hide();
+    createSlidingSidebar(sidebarTabs, ThumbnailModel::kThumbWidth + 60);
+}
 
-    m_sidebarAction = sidebarDock->toggleViewAction();
-    m_sidebarAction->setText(tr("&Sidebar"));
+
+void MainWindow::createSlidingSidebar(QTabWidget *tabs, int minWidth)
+{
+    // Not a dock: it can't be closed, floated or lost. « in its tab row
+    // slides it into a strip at the window's edge, and clicking the strip
+    // (or F9, or View > Sidebar) slides it back out, as openscope's gallery
+    // does. Its edge drags to resize; dragging it narrow collapses it.
+    QStringList names;
+    for (int i = 0; i < tabs->count(); ++i)
+        names << tabs->tabText(i).remove(QLatin1Char('&'));
+    m_sidebar = new SlidePanel(tabs, names.join(QStringLiteral("  ·  ")), this);
+    m_sidebarMinWidth = minWidth;
+    m_sidebarWidth = minWidth + 60;
+
+    auto *collapse = new QToolButton(tabs);
+    collapse->setIcon(faIcon(QStringLiteral("angles-left")));
+    collapse->setAutoRaise(true);
+    collapse->setToolTip(tr("Hide the sidebar (F9)"));
+    collapse->setAccessibleName(tr("Hide Sidebar"));
+    tabs->setCornerWidget(collapse, Qt::TopRightCorner);
+
+    m_splitter = new QSplitter(Qt::Horizontal, this);
+    m_splitter->addWidget(m_sidebar);
+    m_splitter->addWidget(m_stack);
+    m_splitter->setStretchFactor(0, 0);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setChildrenCollapsible(false);
+    m_splitter->handle(1)->setEnabled(false); // starts collapsed
+    setCentralWidget(m_splitter);
+    connect(m_splitter, &QSplitter::splitterMoved, this, [this] {
+        if (m_sidebarAnimation->state() == QAbstractAnimation::Running || m_sidebar->isCollapsed())
+            return;
+        const int width = m_splitter->sizes().value(0);
+        if (width < m_sidebarMinWidth / 2) {
+            m_sidebarAction->setChecked(false); // dragged shut
+        } else if (width < m_sidebarMinWidth) {
+            setSplitterSidebarWidth(m_sidebarMinWidth);
+        } else {
+            m_sidebarWidth = width;
+            m_sidebar->setPreferredWidth(width);
+        }
+    });
+
+    m_sidebarAnimation = new QVariantAnimation(this);
+    m_sidebarAnimation->setDuration(180);
+    m_sidebarAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_sidebarAnimation, &QVariantAnimation::valueChanged, this,
+            [this](const QVariant &value) { setSplitterSidebarWidth(value.toInt()); });
+    connect(m_sidebarAnimation, &QVariantAnimation::finished, this, [this] {
+        m_sidebar->setSlideWidth(0);
+        m_sidebar->setCollapsed(!m_sidebarAction->isChecked());
+    });
+
+    m_sidebarAction = new QAction(tr("&Sidebar"), this);
+    m_sidebarAction->setCheckable(true);
     m_sidebarAction->setShortcut(QKeySequence(Qt::Key_F9));
+    connect(m_sidebarAction, &QAction::toggled, this,
+            [this](bool on) { setSidebarOpen(on, true); });
+    connect(collapse, &QToolButton::clicked, m_sidebarAction, [this] {
+        m_sidebarAction->setChecked(false);
+    });
+    connect(m_sidebar, &SlidePanel::expandRequested, m_sidebarAction, [this] {
+        m_sidebarAction->setChecked(true);
+    });
+}
+
+void MainWindow::setSplitterSidebarWidth(int width)
+{
+    const QList<int> sizes = m_splitter->sizes();
+    const int total = sizes.value(0) + sizes.value(1);
+    m_splitter->setSizes({width, qMax(0, total - width)});
+}
+
+void MainWindow::setSidebarOpen(bool open, bool animate)
+{
+    m_sidebarAnimation->stop();
+    const int strip = SlidePanel::kStripWidth;
+    const int total = m_splitter->width() - m_splitter->handleWidth();
+    const int from = m_splitter->sizes().value(0);
+    const int to = open ? qBound(m_sidebarMinWidth, m_sidebarWidth,
+                                 qMax(m_sidebarMinWidth, total * 2 / 3))
+                        : strip;
+    if (!open && m_sidebar->isAncestorOf(focusWidget())) {
+        if (auto *tab = currentTab())
+            tab->setFocus();
+    }
+    m_splitter->handle(1)->setEnabled(open);
+    if (open)
+        m_sidebar->setPreferredWidth(to);
+    if (!animate || !isVisible()) {
+        // Before the window is up, the splitter lays out from size hints.
+        m_sidebar->setSlideWidth(0);
+        m_sidebar->setCollapsed(!open);
+        if (isVisible())
+            setSplitterSidebarWidth(to);
+        return;
+    }
+    // The contents show during the slide either way, keeping their full
+    // width and moving, rather than squeezing.
+    m_sidebar->setCollapsed(false);
+    m_sidebar->setSlideWidth(qMax(open ? to : from, m_sidebarMinWidth));
+    m_sidebarAnimation->setStartValue(from);
+    m_sidebarAnimation->setEndValue(to);
+    m_sidebarAnimation->start();
 }
 
 void MainWindow::createActions()
@@ -367,9 +342,9 @@ void MainWindow::createActions()
     };
 
     m_openAction = make(tr("&Open..."), QKeySequence::Open,
-                        [this] { openFileDialog(); }, themeIcon(QIcon::ThemeIcon::FolderOpen));
+                        [this] { openFileDialog(); }, faIcon(QStringLiteral("folder-open")));
     m_printAction = make(tr("&Print..."), QKeySequence::Print,
-                         [this] { printDocument(); }, themeIcon(QIcon::ThemeIcon::DocumentPrint));
+                         [this] { printDocument(); }, faIcon(QStringLiteral("print")));
     m_closeTabAction = make(tr("&Close Tab"), QKeySequence(Qt::CTRL | Qt::Key_W), [this] {
         if (m_tabBar->currentIndex() >= 0)
             closeTab(m_tabBar->currentIndex());
@@ -382,17 +357,17 @@ void MainWindow::createActions()
 
     m_copyAction = make(tr("&Copy"), QKeySequence::Copy,
                         withTab([](DocumentTab *t) { t->view()->copy(); }),
-                        themeIcon(QIcon::ThemeIcon::EditCopy));
+                        faIcon(QStringLiteral("copy")));
     m_selectAllAction = make(tr("Select &All"), QKeySequence::SelectAll,
                              withTab([](DocumentTab *t) { t->view()->selectAll(); }));
     m_findAction = make(tr("&Find..."), QKeySequence::Find, [this] { focusFind(); },
-                        themeIcon(QIcon::ThemeIcon::EditFind));
+                        faIcon(QStringLiteral("magnifying-glass")));
     m_findNextAction = make(tr("Find &Next"), QKeySequence(Qt::Key_F3),
                             withTab([](DocumentTab *t) { t->findNext(); }),
-                            themeIcon(QIcon::ThemeIcon::GoDown));
+                            faIcon(QStringLiteral("chevron-down")));
     m_findPrevAction = make(tr("Find Pre&vious"), QKeySequence(Qt::SHIFT | Qt::Key_F3),
                             withTab([](DocumentTab *t) { t->findPrevious(); }),
-                            themeIcon(QIcon::ThemeIcon::GoUp));
+                            faIcon(QStringLiteral("chevron-up")));
 
     m_backAction = make(tr("&Back"), QKeySequence(Qt::ALT | Qt::Key_Left),
                         withTab([](DocumentTab *t) { t->goBack(); }));
@@ -404,36 +379,36 @@ void MainWindow::createActions()
     // history entries (that's what Back/Forward are for).
     m_prevPageAction = make(tr("&Previous Page"), QKeySequence(),
                             withTab([](DocumentTab *t) { t->stepPage(-1); }),
-                            themeIcon(QIcon::ThemeIcon::GoPrevious));
+                            faIcon(QStringLiteral("arrow-left")));
     m_nextPageAction = make(tr("&Next Page"), QKeySequence(),
                             withTab([](DocumentTab *t) { t->stepPage(+1); }),
-                            themeIcon(QIcon::ThemeIcon::GoNext));
+                            faIcon(QStringLiteral("arrow-right")));
 
     // Zoom shortcuts follow Acrobat: Ctrl+0 fit page, Ctrl+1 actual size,
     // Ctrl+2 fit width.
     m_fitWidthAction = make(tr("Fit &Width"), QKeySequence(Qt::CTRL | Qt::Key_2),
                             [this] { setZoomMode(kFitWidth); },
-                            glyphIcon(GlyphIconEngine::FitWidth));
+                            faIcon(QStringLiteral("arrows-left-right-to-line")));
     m_fitWidthAction->setCheckable(true);
     m_fitPageAction = make(tr("Fit &Page"), QKeySequence(Qt::CTRL | Qt::Key_0),
                            [this] { setZoomMode(kFitPage); },
-                           glyphIcon(GlyphIconEngine::FitPage));
+                           faIcon(QStringLiteral("file")));
     m_fitPageAction->setCheckable(true);
     m_actualSizeAction = make(tr("&Actual Size"), QKeySequence(Qt::CTRL | Qt::Key_1),
                               [this] { setZoomMode(kActualSize); });
     m_zoomInAction = make(tr("Zoom &In"), QKeySequence::ZoomIn, [this] { zoomBy(1.2); },
-                          themeIcon(QIcon::ThemeIcon::ZoomIn));
+                          faIcon(QStringLiteral("magnifying-glass-plus")));
     m_zoomOutAction = make(tr("Zoom &Out"), QKeySequence::ZoomOut,
                            [this] { zoomBy(1.0 / 1.2); },
-                           themeIcon(QIcon::ThemeIcon::ZoomOut));
+                           faIcon(QStringLiteral("magnifying-glass-minus")));
 
     m_fullScreenAction = make(tr("&Full Screen"), QKeySequence(Qt::Key_F11),
                               [this](bool on) { setFullScreen(on); },
-                              themeIcon(QIcon::ThemeIcon::ViewFullscreen));
+                              faIcon(QStringLiteral("expand")));
     m_fullScreenAction->setCheckable(true);
     m_reloadAction = make(tr("&Reload"), QKeySequence(Qt::Key_F5),
                           [this] { reloadCurrentTab(); },
-                          themeIcon(QIcon::ThemeIcon::ViewRefresh));
+                          faIcon(QStringLiteral("arrows-rotate")));
 
     QSettings settings;
     m_invertAction = new QAction(tr("&Invert Page Colors"), this);
@@ -504,7 +479,7 @@ void MainWindow::createMenu()
     // including a System theme). Lives on the toolbar and in this menu.
     themeMenu->addSeparator();
     m_themeToggleAction = themeMenu->addAction(
-        glyphIcon(GlyphIconEngine::Contrast), tr("&Toggle Light/Dark"));
+        faIcon(QStringLiteral("circle-half-stroke")), tr("&Toggle Light/Dark"));
     m_themeToggleAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
     connect(m_themeToggleAction, &QAction::triggered, this, [this] {
         const bool dark =
@@ -547,7 +522,7 @@ void MainWindow::createTabRow()
 
     // ☰ opens the menu on click (no drop-down arrow, unlike a menu button).
     auto *menuButton = new QToolButton(m_tabRow);
-    menuButton->setIcon(glyphIcon(GlyphIconEngine::Menu));
+    menuButton->setIcon(faIcon(QStringLiteral("bars")));
     menuButton->setAutoRaise(true);
     menuButton->setToolTip(tr("Menu"));
     menuButton->setAccessibleName(tr("Menu"));
@@ -570,7 +545,7 @@ void MainWindow::createTabRow()
             this, &MainWindow::showTabContextMenu);
 
     auto *newTabButton = new QToolButton(m_tabRow);
-    newTabButton->setIcon(themeIcon(QIcon::ThemeIcon::ListAdd));
+    newTabButton->setIcon(faIcon(QStringLiteral("plus")));
     newTabButton->setAutoRaise(true);
     newTabButton->setToolTip(tr("Open a file (Ctrl+O)"));
     newTabButton->setAccessibleName(tr("Open File"));
@@ -1217,7 +1192,9 @@ void MainWindow::showAbout()
     dialog.layout()->setSizeConstraint(QLayout::SetFixedSize);
 
     auto *motto = new QLabel(tr("<b>Fast, predictable, no bloat.</b>"), &dialog);
-    auto *built = new QLabel(credits.arg(QLatin1String(qVersion())), &dialog);
+    auto *built = new QLabel(credits.arg(QLatin1String(qVersion())) + QStringLiteral("<br>")
+                                 + tr("Icons: Font Awesome Free (CC BY 4.0)."),
+                             &dialog);
     built->setWordWrap(true);
     auto *license = new QLabel(
         tr("Free software under the GPL-3.0.")
@@ -1362,7 +1339,7 @@ void MainWindow::positionToast()
 {
     if (!m_toast)
         return;
-    const QRect area = centralWidget()->geometry();
+    const QRect area(m_stack->mapTo(this, QPoint(0, 0)), m_stack->size()); // the document area
     m_toast->move(area.center().x() - m_toast->width() / 2,
                   area.bottom() - m_toast->height() - 24);
 }
@@ -1379,6 +1356,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     QSettings settings;
     settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
     settings.setValue(QStringLiteral("window/state"), saveState());
+    settings.setValue(QStringLiteral("window/sidebarOpen"), m_sidebarAction->isChecked());
+    settings.setValue(QStringLiteral("window/sidebarWidth"), m_sidebarWidth);
     QMainWindow::closeEvent(event);
 }
 

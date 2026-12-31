@@ -9,11 +9,15 @@ class QListView;
 class QMenu;
 class QPdfBookmarkModel;
 class QSpinBox;
+class QSplitter;
 class QStackedWidget;
+class QTabWidget;
 class QTabBar;
 class QTimer;
 class QToolBar;
 class QTreeView;
+class QVariantAnimation;
+class SlidePanel;
 class Updater;
 class ThumbnailModel;
 
@@ -41,6 +45,9 @@ private:
     void createTabRow();
     void createToolbar();
     void createSidebar();
+    void createSlidingSidebar(QTabWidget *tabs, int minWidth);
+    void setSidebarOpen(bool open, bool animate);
+    void setSplitterSidebarWidth(int width);
 
     // Tabs: a QTabBar (in the top row) plus a QStackedWidget, linked through
     // tab data so the bar can be reordered freely.
@@ -100,6 +107,11 @@ private:
     QListView *m_thumbnailView = nullptr;
     ThumbnailModel *m_thumbnailModel = nullptr;
     Updater *m_updater = nullptr;
+    QSplitter *m_splitter = nullptr;
+    SlidePanel *m_sidebar = nullptr;
+    QVariantAnimation *m_sidebarAnimation = nullptr;
+    int m_sidebarWidth = 0; // set from the minimum, then remembered
+    int m_sidebarMinWidth = 0;
     QAction *m_sidebarAction = nullptr;
 
     QAction *m_openAction = nullptr;
